@@ -85,6 +85,7 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
 .panel{background:var(--panel);border-radius:14px;padding:16px;width:100%;max-width:560px;max-height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
 .panel h2{margin:0;font-size:18px}
 #calMsg{white-space:pre-line}
+.calNext{font-weight:700;color:var(--blue);text-align:center;padding:6px 0}
 #kbC{height:40px}
 #kbCnum{position:relative;height:18px;font-size:11px;color:var(--muted)}
 #kbCnum span{position:absolute;top:2px;transform:translateX(-50%);white-space:nowrap}
@@ -169,6 +170,7 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
     <div id="kbCnum"></div>
     <div id="kbCZ" class="kb"></div>
     <div class="calTip" id="calTip">Een C is altijd de witte toets direct links van een groepje van twee zwarte toetsen.</div>
+    <div id="calNext" class="calNext">Tik op het scherm om door te gaan</div>
     <div id="calHeard" class="muted"></div>
     <div class="row" style="justify-content:flex-end">
       <button id="calRetry">Stap opnieuw</button>
@@ -728,20 +730,20 @@ const cal = {
   },
   go(s){
     clearInterval(this.iv);
+    $('calNext').style.display = 'none';
     this.step = s; this.t = performance.now(); this.floor = []; this.freqs = []; this.collecting = false;
     const tgt = s === 1 ? 60 : s === 2 ? calHigh() : null;
     setMark(kbC, 'target', tgt);
     calShow(tgt);
     $('calRetry').style.display = s > 0 && s < 3 ? '' : 'none';
     $('calClose').textContent = s === 3 ? 'Klaar' : 'Annuleren';
-    if (s === -1){   // uitleg met 5 seconden leestijd
-      let left = 5;
+    if (s === -1){   // uitleg; doorgaan met een tik op het scherm
       const intro = () => 'Bij het kalibreren luistert de app naar de toon die je op je keyboard aanslaat.\n' +
         'Sla alleen de toets aan die de app aanwijst.\n' +
         'Maak tijdens het aanslaan van de gewenste toets geen ander geluid.\n' +
-        'Zet je keyboard op de pianoklank, zonder begeleiding.\n\nWe beginnen over ' + left + '...';
+        'Zet je keyboard op de pianoklank, zonder begeleiding.';
       $('calMsg').textContent = intro();
-      this.iv = setInterval(() => { left--; if (left <= 0) this.go(0); else $('calMsg').textContent = intro(); }, 1000);
+      $('calNext').style.display = '';
       return;
     }
     $('calMsg').textContent = [
@@ -871,6 +873,7 @@ $('tCancel').onclick = () => overlay('ovTracks', false);
 $('search').oninput = renderList;
 $('btnCal').onclick = async () => { if (await startMic()) cal.start(); };
 $('calClose').onclick = () => cal.close();
+$('ovCal').addEventListener('click', e => { if (cal.active && cal.step === -1 && !e.target.closest('button')) cal.go(0); });
 $('calRetry').onclick = () => cal.go(cal.step);
 $('btnBack').onclick = () => { stopAll(); stopMic(); setMode('idle'); show('home'); };
 $('btnDemo').onclick = () => { if (P.mode === 'demo'){ stopAll(); setMode('idle'); $('msg').textContent = 'Demo gestopt.'; } else startDemo(); };
@@ -890,7 +893,7 @@ $('rTempo').oninput = e => setSpeed(parseInt(e.target.value, 10));
 $('tMin').onclick = () => setSpeed(cfg.speed - 5);
 $('tPlus').onclick = () => setSpeed(cfg.speed + 5);
 
-const APP_VERSION = 'v10';
+const APP_VERSION = 'v11';
 $('ver').textContent = APP_VERSION;
 $('logoSmall').src = $('logo').src;
 $('splashVer').textContent = 'Piano Coach ' + APP_VERSION;
