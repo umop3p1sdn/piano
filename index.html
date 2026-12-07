@@ -464,37 +464,49 @@ function render(){
 }
 
 // ---------- audio ----------
-let ac = null, an = null, tbuf = null;
+let ac = null, an = null, tbuf = null, micStream = null, micSrc = null, loopOn = false;
+// Telefoon-audio: microfoon aan = gesprek-modus (geluid via oorspeaker), dus voor de demo de microfoon vrijgeven
+// en de pagina als mediaspeler aanmelden (stille <audio> + audioSession), anders zwijgt iOS bij de stilteknop.
+const silentEl = new Audio('data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
+silentEl.loop = true; silentEl.setAttribute('playsinline', '');
+function setSession(type){ try { if (navigator.audioSession) navigator.audioSession.type = type; } catch(e){} }
 function ensureAC(){
   if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
-  if (ac.state === 'suspended') ac.resume();
-  return ac;
+  const p = ac.state !== 'running' ? ac.resume().catch(() => {}) : Promise.resolve();
+  return p.then(() => ac);
 }
 async function startMic(){
   if (an) return true;
   try {
-    ensureAC();
-    const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    const src = ac.createMediaStreamSource(st);
-    an = ac.createAnalyser(); an.fftSize = 4096; src.connect(an);
+    silentEl.pause();
+    setSession('play-and-record');
+    await ensureAC();
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    micSrc = ac.createMediaStreamSource(micStream);
+    an = ac.createAnalyser(); an.fftSize = 4096; micSrc.connect(an);
     tbuf = new Float32Array(an.fftSize);
-    requestAnimationFrame(loop);
+    if (!loopOn){ loopOn = true; requestAnimationFrame(loop); }
     return true;
   } catch (e){
     alert('Microfoon niet beschikbaar: ' + e.message);
     return false;
   }
 }
+function stopMic(){
+  if (micStream){ micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  if (micSrc){ try { micSrc.disconnect(); } catch(e){} micSrc = null; }
+  an = null;
+}
 let demoBus = null;
 function tone(m, dur){
   const f = 440 * Math.pow(2, (m - 69) / 12), t = ac.currentTime;
   const g = ac.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.3, t + 0.01);
-  g.gain.exponentialRampToValueAtTime(0.08, t + Math.max(0.05, Math.min(0.4, dur)));
+  g.gain.linearRampToValueAtTime(0.6, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.22, t + Math.max(0.05, Math.min(0.4, dur)));
   g.gain.setTargetAtTime(0.0001, t + dur, 0.06);
   g.connect(demoBus);
-  [['triangle', f, 1], ['sine', f * 2, 0.25]].forEach(([type, fr, lv]) => {
+  [['triangle', f, 1], ['sine', f * 2, 0.35], ['sine', f * 3, 0.15]].forEach(([type, fr, lv]) => {
     const o = ac.createOscillator(), og = ac.createGain();
     o.type = type; o.frequency.value = fr; og.gain.value = lv;
     o.connect(og); og.connect(g); o.start(t); o.stop(t + dur + 0.5);
@@ -506,6 +518,7 @@ const det = { hist: [], rms: [], lastT: 0 };
 const corrMidi = f => 69 + 12 * Math.log2(f / 440) - cfg.transpose - cfg.cents / 100;
 function loop(){
   requestAnimationFrame(loop);
+  if (!an) return;
   const now = performance.now();
   if (now - det.lastT < 28) return;
   det.lastT = now;
@@ -573,15 +586,20 @@ function setMode(m){
 function stopAll(){
   clearTimeout(P.timer); P.timer = null;
   if (demoBus){ const b = demoBus; b.gain.setTargetAtTime(0.0001, ac.currentTime, 0.03); setTimeout(() => b.disconnect(), 300); demoBus = null; }
+  silentEl.pause();
 }
 function upcoming(from){
   return P.song.notes.slice(from, from + 5).map(n => noteName(n.m)).join('  ');
 }
 
 // demo: groen = speelt nu, rood = volgende
-function startDemo(){
-  stopAll(); ensureAC();
-  demoBus = ac.createGain(); demoBus.connect(ac.destination);
+async function startDemo(){
+  stopAll(); stopMic();
+  setSession('playback');
+  silentEl.play().catch(() => {});
+  await ensureAC();
+  const comp = ac.createDynamicsCompressor();
+  demoBus = ac.createGain(); demoBus.connect(comp); comp.connect(ac.destination);
   setMode('demo'); P.i = 0; view.last = null; view.heard = null;
   $('heard').textContent = '';
   demoStep();
@@ -589,7 +607,7 @@ function startDemo(){
 function demoStep(){
   const notes = P.song.notes;
   if (P.i >= notes.length){
-    P.timer = setTimeout(() => { setMode('idle'); view.target = notes[0].m; view.last = null; render(); setBig('', ''); $('msg').textContent = 'Demo klaar. Nu zelf spelen?'; $('next').textContent = ''; }, 600);
+    P.timer = setTimeout(() => { silentEl.pause(); setMode('idle'); view.target = notes[0].m; view.last = null; render(); setBig('', ''); $('msg').textContent = 'Demo klaar. Nu zelf spelen?'; $('next').textContent = ''; }, 600);
     return;
   }
   const n = notes[P.i];
@@ -725,7 +743,7 @@ const cal = {
     }
   },
   fail(m){ const s = this.step; this.go(s); $('calMsg').textContent = m + ' ' + $('calMsg').textContent; },
-  close(){ this.active = false; overlay('ovCal', false); saveCfg(); }
+  close(){ this.active = false; overlay('ovCal', false); saveCfg(); stopMic(); }
 };
 function updateCalStat(){
   $('calStat').textContent = cfg.calibrated
@@ -805,13 +823,13 @@ $('search').oninput = renderList;
 $('btnCal').onclick = async () => { if (await startMic()) cal.start(); };
 $('calClose').onclick = () => cal.close();
 $('calRetry').onclick = () => cal.go(cal.step);
-$('btnBack').onclick = () => { stopAll(); setMode('idle'); show('home'); };
+$('btnBack').onclick = () => { stopAll(); stopMic(); setMode('idle'); show('home'); };
 $('btnDemo').onclick = () => { if (P.mode === 'demo'){ stopAll(); setMode('idle'); $('msg').textContent = 'Demo gestopt.'; } else startDemo(); };
 $('btnPractice').onclick = startPractice;
 $('btnSkip').onclick = skip;
 $('btnRestart').onclick = startPractice;
 $('doneAgain').onclick = () => { overlay('ovDone', false); startPractice(); };
-$('doneList').onclick = () => { overlay('ovDone', false); stopAll(); setMode('idle'); show('home'); };
+$('doneList').onclick = () => { overlay('ovDone', false); stopAll(); stopMic(); setMode('idle'); show('home'); };
 $('chkOct').checked = cfg.anyOct;
 $('chkOct').onchange = e => { cfg.anyOct = e.target.checked; saveCfg(); if (P.mode === 'practice' && P.phase === 'wait') showTarget(); };
 const pauseTxt = () => $('vPause').textContent = cfg.pause.toFixed(1) + ' s';
@@ -823,7 +841,7 @@ $('rTempo').oninput = e => setSpeed(parseInt(e.target.value, 10));
 $('tMin').onclick = () => setSpeed(cfg.speed - 5);
 $('tPlus').onclick = () => setSpeed(cfg.speed + 5);
 
-const APP_VERSION = 'v7';
+const APP_VERSION = 'v8';
 $('ver').textContent = APP_VERSION;
 $('logoSmall').src = $('logo').src;
 $('splashVer').textContent = 'Piano Coach ' + APP_VERSION;
