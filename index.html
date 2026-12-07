@@ -346,19 +346,31 @@ const kbO = makeKb($('kbO'), false); kbO.set(LOW, HIGH);
 const kbC = makeKb($('kbC'), false); kbC.set(LOW, HIGH);
 const view = { target: null, last: null, heard: null };   // rood, groen, oranje stip
 
+// Vast bereik van het liedje (laagste..hoogste noot + 1 witte toets marge); te breed -> meeschuivend venster
+const FIXED_MAX = 22;
+function songRange(notes){
+  let lo = Infinity, hi = -Infinity;
+  for (const n of notes){ lo = Math.min(lo, n.m); hi = Math.max(hi, n.m); }
+  const a = Math.max(0, whiteIdx(lo) - 1), b = Math.min(ALLW.length - 1, whiteIdx(hi) + 1);
+  return b - a + 1 <= FIXED_MAX ? { a, b } : null;
+}
+function setZoom(a, b){
+  if (kbZ.lo === ALLW[a] && kbZ.hi === ALLW[b]) return;
+  kbZ.set(ALLW[a], ALLW[b]);
+  const w = $('win');
+  w.style.left = (a / ALLW.length * 100) + '%';
+  w.style.width = ((b - a + 1) / ALLW.length * 100) + '%';
+}
 function zoomTo(){
+  if (P.range){ setZoom(P.range.a, P.range.b); return; }
   const SPAN = 15;
   const t = view.target != null ? view.target : view.last;
-  if (t == null){ if (kbZ.lo == null) kbZ.set(ALLW[14], ALLW[28]); return; }
+  if (t == null){ if (kbZ.lo == null) setZoom(14, 28); return; }
   let a = whiteIdx(t), b = a;
   if (view.target != null && view.last != null){ const l = whiteIdx(view.last); if (Math.abs(l - a) <= SPAN - 2){ a = Math.min(a, l); b = Math.max(b, l); } }
   let start = Math.round((a + b) / 2) - 7;
   start = Math.max(0, Math.min(ALLW.length - SPAN, start));
-  if (kbZ.lo === ALLW[start]) return;
-  kbZ.set(ALLW[start], ALLW[start + SPAN - 1]);
-  const w = $('win');
-  w.style.left = (start / ALLW.length * 100) + '%';
-  w.style.width = (SPAN / ALLW.length * 100) + '%';
+  setZoom(start, start + SPAN - 1);
 }
 function render(){
   zoomTo();
@@ -446,7 +458,7 @@ const P = { song: null, mode: 'idle', i: 0, phase: 'wait', armed: true, quiet: 0
 const same = (a, b) => a != null && b != null && (cfg.anyOct ? pc(a) === pc(b) : a === b);
 
 function openSong(s){
-  P.song = s; stopAll();
+  P.song = s; P.range = songRange(s.notes); stopAll();
   $('pTitle').textContent = s.t;
   $('rTempo').value = cfg.speed;
   view.target = s.notes[0].m; view.last = null; view.heard = null;
