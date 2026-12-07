@@ -705,6 +705,25 @@ function finish(){
 let wakeLock = null;
 async function keepAwake(){ try { if (navigator.wakeLock && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch(e){} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && P.mode === 'practice') keepAwake(); });
+// App weggeklikt: telefoon pauzeert audio (en soms de microfoon). Demo netjes stoppen, bij terugkomen audio hervatten.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden'){
+    if (P.mode === 'demo'){ stopAll(); setMode('idle'); $('msg').textContent = 'Demo gestopt.'; }
+    if (cal.active) cal.close();
+  } else {
+    if (ac && ac.state !== 'running') ac.resume().catch(() => {});
+    if (P.mode === 'practice') reviveMic();
+  }
+});
+['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, () => {
+  if (ac && ac.state !== 'running') ac.resume().catch(() => {});
+}, { passive: true }));
+async function reviveMic(){
+  const dead = !micStream || micStream.getTracks().some(t => t.readyState === 'ended') || !ac || ac.state !== 'running';
+  if (!dead) return;
+  stopMic();
+  if (!(await startMic())) $('msg').textContent = 'Microfoon uit. Tik op Zelf spelen.';
+}
 
 // ---------- kalibratie ----------
 // Hele toetsenbord met "1e C, 2e C..." eronder + ingezoomd stuk met letters, doel-C rood
@@ -896,7 +915,7 @@ $('rTempo').oninput = e => setSpeed(parseInt(e.target.value, 10));
 $('tMin').onclick = () => setSpeed(cfg.speed - 5);
 $('tPlus').onclick = () => setSpeed(cfg.speed + 5);
 
-const APP_VERSION = 'v15';
+const APP_VERSION = 'v16';
 $('ver').textContent = APP_VERSION;
 $('logoSmall').src = $('logo').src;
 $('splashVer').textContent = 'Piano Coach ' + APP_VERSION;
