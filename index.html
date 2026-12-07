@@ -15,6 +15,7 @@ button{font:inherit;color:inherit;background:var(--line);border:0;border-radius:
 button.primary{background:var(--blue);color:#fff;font-weight:600}
 button.on{background:var(--blue);color:#fff}
 button:disabled{opacity:.4}
+select{font:inherit;color:inherit;background:var(--line);border:0;border-radius:9px;padding:8px 10px}
 input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
 .screen{display:none;flex:1;flex-direction:column;min-height:0}
 .screen.active{display:flex}
@@ -79,7 +80,12 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
 <div id="home" class="screen active">
   <div class="row">
     <h1>Piano Coach</h1>
+    <button id="btnShare">Delen</button>
     <button id="btnCal">Kalibreren</button>
+  </div>
+  <div class="row">
+    <label for="selKeys">Hoeveel toetsen heeft je keyboard?</label>
+    <select id="selKeys"></select>
   </div>
   <div id="calStat" class="muted"></div>
   <input id="search" type="search" placeholder="Zoek een liedje..." autocomplete="off">
@@ -156,7 +162,9 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
 
 <script>
 /*PURE-START*/
-const LOW = 36, HIGH = 96;               // C2..C7 = 61 toetsen (Yamaha YPT-255)
+// aantal toetsen -> [laagste, hoogste] MIDI-noot
+const KEYBOARDS = { 25:[48,72], 32:[53,84], 37:[48,84], 44:[41,84], 49:[36,84], 54:[36,89], 61:[36,96], 73:[28,100], 76:[28,103], 88:[21,108] };
+let LOW = 36, HIGH = 96;                 // wordt gezet door applyKeyboard()
 const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const pc = m => ((m % 12) + 12) % 12;
 const isBlack = m => [1,3,6,8,10].includes(pc(m));
@@ -179,9 +187,9 @@ function parseSong(str){
 // YIN-toonhoogte; x = Float32Array (4096), geeft {f, conf} of null
 const YW = 2048;
 const yinBuf = new Float32Array(2100);
-function yin(x, sr){
-  const tauMin = Math.floor(sr / 2300);
-  const tauMax = Math.min(Math.ceil(sr / 55), yinBuf.length - 1, x.length - YW - 1);
+function yin(x, sr, fMin = 55, fMax = 2300){
+  const tauMin = Math.floor(sr / fMax);
+  const tauMax = Math.min(Math.ceil(sr / fMin), yinBuf.length - 1, x.length - YW - 1);
   const d = yinBuf; d[0] = 1;
   let run = 0;
   for (let t = 1; t <= tauMax; t++){
@@ -284,7 +292,7 @@ const LS = {
   get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } },
   set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 };
-const cfg = Object.assign({ transpose:0, cents:0, thr:0.01, anyOct:true, pause:0.8, speed:100, calibrated:false }, LS.get('pc_cfg', {}));
+const cfg = Object.assign({ keys:61, transpose:0, cents:0, thr:0.01, anyOct:true, pause:0.8, speed:100, calibrated:false }, LS.get('pc_cfg', {}));
 const saveCfg = () => LS.set('pc_cfg', cfg);
 let imports = LS.get('pc_imports', []);   // [{t,bpm,notes:[[m,d],...]}]
 const allSongs = () => BUILTIN.concat(imports.map((s, i) => ({ t: s.t, tags: 'eigen import', bpm: s.bpm, notes: s.notes.map(a => ({ m: a[0], d: a[1] })), own: true, idx: i })));
@@ -295,7 +303,7 @@ function show(id){ document.querySelectorAll('.screen').forEach(e => e.classList
 function overlay(id, on){ $(id).classList.toggle('active', on); }
 
 // ---------- toetsenbord ----------
-const ALLW = []; for (let m = LOW; m <= HIGH; m++) if (!isBlack(m)) ALLW.push(m);
+let ALLW = [];
 const whiteIdx = m => ALLW.indexOf(isBlack(m) ? m - 1 : m);
 function makeKb(el, labels){
   return { el, labels, lo: null, hi: null, keys: {}, cur: {},
@@ -342,8 +350,19 @@ function refreshLabel(kb, m){
 }
 
 const kbZ = makeKb($('kbZ'), true);
-const kbO = makeKb($('kbO'), false); kbO.set(LOW, HIGH);
-const kbC = makeKb($('kbC'), false); kbC.set(LOW, HIGH);
+const kbO = makeKb($('kbO'), false);
+const kbC = makeKb($('kbC'), false);
+const DET = { fMin: 55, fMax: 2300 };
+const mFreq = m => 440 * Math.pow(2, (m - 69) / 12);
+function applyKeyboard(){
+  if (!KEYBOARDS[cfg.keys]) cfg.keys = 61;
+  [LOW, HIGH] = KEYBOARDS[cfg.keys];
+  ALLW = []; for (let m = LOW; m <= HIGH; m++) if (!isBlack(m)) ALLW.push(m);
+  DET.fMin = Math.min(55, mFreq(LOW) * 0.9);
+  DET.fMax = Math.max(2300, mFreq(HIGH) * 1.1);
+  kbO.set(LOW, HIGH); kbC.set(LOW, HIGH);
+  kbZ.lo = kbZ.hi = null; P.range = null;
+}
 const view = { target: null, last: null, heard: null };   // rood, groen, oranje stip
 
 // Vast bereik van het liedje (laagste..hoogste noot + 1 witte toets marge); te breed -> meeschuivend venster
@@ -363,7 +382,7 @@ function setZoom(a, b){
 }
 function zoomTo(){
   if (P.range){ setZoom(P.range.a, P.range.b); return; }
-  const SPAN = 15;
+  const SPAN = Math.min(15, ALLW.length);
   const t = view.target != null ? view.target : view.last;
   if (t == null){ if (kbZ.lo == null) setZoom(14, 28); return; }
   let a = whiteIdx(t), b = a;
@@ -430,7 +449,7 @@ function loop(){
   an.getFloatTimeDomainData(tbuf);
   let r = 0; for (let i = 0; i < tbuf.length; i++) r += tbuf[i] * tbuf[i];
   r = Math.sqrt(r / tbuf.length);
-  const res = r > cfg.thr ? yin(tbuf, ac.sampleRate) : null;
+  const res = r > cfg.thr ? yin(tbuf, ac.sampleRate, DET.fMin, DET.fMax) : null;
   const f = res ? res.f : 0;
 
   det.rms.push(r); if (det.rms.length > 10) det.rms.shift();
@@ -457,12 +476,25 @@ function loop(){
 const P = { song: null, mode: 'idle', i: 0, phase: 'wait', armed: true, quiet: 0, timer: null, t0: 0, lastHit: null };
 const same = (a, b) => a != null && b != null && (cfg.anyOct ? pc(a) === pc(b) : a === b);
 
-function openSong(s){
+function fitSong(s){
+  let lo = Infinity, hi = -Infinity;
+  for (const n of s.notes){ lo = Math.min(lo, n.m); hi = Math.max(hi, n.m); }
+  if (lo >= LOW && hi <= HIGH) return { s, note: '' };
+  for (const k of [12, -12, 24, -24, 36, -36]){
+    if (lo + k >= LOW && hi + k <= HIGH)
+      return { s: Object.assign({}, s, { notes: s.notes.map(n => ({ m: n.m + k, d: n.d })) }),
+               note: 'Voor jouw keyboard ' + Math.abs(k / 12) + ' octaaf ' + (k > 0 ? 'omhoog' : 'omlaag') + ' geschoven. ' };
+  }
+  return { s: Object.assign({}, s, { notes: s.notes.map(n => { let m = n.m; while (m < LOW) m += 12; while (m > HIGH) m -= 12; return { m, d: n.d }; }) }),
+           note: 'Past niet helemaal op jouw keyboard: sommige noten zijn een octaaf verschoven. ' };
+}
+function openSong(orig){
+  const fit = fitSong(orig), s = fit.s;
   P.song = s; P.range = songRange(s.notes); stopAll();
   $('pTitle').textContent = s.t;
   $('rTempo').value = cfg.speed;
   view.target = s.notes[0].m; view.last = null; view.heard = null;
-  setBig('', ''); $('msg').textContent = 'Kies Demo om te luisteren, of Zelf spelen.';
+  setBig('', ''); $('msg').textContent = fit.note + 'Kies Demo om te luisteren, of Zelf spelen.';
   $('next').textContent = ''; $('heard').textContent = ''; $('prog').textContent = s.notes.length + ' noten';
   show('play'); setMode('idle'); tempoTxt(); render();
 }
@@ -570,7 +602,9 @@ async function keepAwake(){ try { if (navigator.wakeLock && !wakeLock) { wakeLoc
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && P.mode === 'practice') keepAwake(); });
 
 // ---------- kalibratie ----------
-const C4F = 261.626, C6F = 1046.502;
+const C4F = 261.626;
+const calHigh = () => HIGH >= 84 ? 84 : 72;
+const cOrd = m => { let c = 0; for (let k = LOW; k <= m; k++) if (pc(k) === 0) c++; return c; };
 const cal = {
   active: false, step: 0, t: 0, floor: [], freqs: [], collecting: false, off1: 0,
   start(){
@@ -578,13 +612,13 @@ const cal = {
   },
   go(s){
     this.step = s; this.t = performance.now(); this.floor = []; this.freqs = []; this.collecting = false;
-    setMark(kbC, 'target', s === 1 ? 60 : s === 2 ? 84 : null);
+    setMark(kbC, 'target', s === 1 ? 60 : s === 2 ? calHigh() : null);
     $('calRetry').style.display = s > 0 && s < 3 ? '' : 'none';
     $('calClose').textContent = s === 3 ? 'Klaar' : 'Annuleren';
     $('calMsg').textContent = [
       'Stap 1/3: even stil zijn, de app meet het achtergrondgeluid...',
-      'Stap 2/3: druk de middelste C (C4), de 3e C van links. Kort aanslaan en laten klinken.',
-      'Stap 3/3: druk de hoge C (C6), de 5e C van links.',
+      'Stap 2/3: druk de middelste C (C4), de ' + cOrd(60) + 'e C van links. Kort aanslaan en laten klinken.',
+      'Stap 3/3: druk de hoge C (' + noteName(calHigh()) + '), de ' + cOrd(calHigh()) + 'e C van links.',
       ''][s];
   },
   frame(r, f, onset){
@@ -616,7 +650,7 @@ const cal = {
       cfg.transpose = Math.round(off); cfg.cents = Math.round((off - cfg.transpose) * 100);
       this.go(2);
     } else {
-      const diff = 12 * Math.log2(med / C6F) - this.off1;
+      const diff = 12 * Math.log2(med / mFreq(calHigh())) - this.off1;
       let note;
       if (Math.abs(diff) < 0.5) note = 'Octaven worden goed herkend.';
       else if (Math.abs(Math.abs(diff) - 12) < 0.5){ cfg.anyOct = true; note = 'Let op: de octaaf wordt soms verkeerd herkend. "Elke octaaf telt" staat aan.'; }
@@ -709,6 +743,22 @@ function setSpeed(v){ cfg.speed = Math.max(40, Math.min(160, v)); $('rTempo').va
 $('rTempo').oninput = e => setSpeed(parseInt(e.target.value, 10));
 $('tMin').onclick = () => setSpeed(cfg.speed - 5);
 $('tPlus').onclick = () => setSpeed(cfg.speed + 5);
+
+const APP_URL = 'https://umop3p1sdn.github.io/piano/';
+$('btnShare').onclick = async () => {
+  const data = { title: 'Piano Coach', text: 'Leer liedjes spelen op je keyboard', url: APP_URL };
+  try { if (navigator.share){ await navigator.share(data); return; } } catch (e){ if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(APP_URL); alert('Link gekopieerd: ' + APP_URL); }
+  catch (e){ prompt('Kopieer de link:', APP_URL); }
+};
+const selK = $('selKeys');
+Object.keys(KEYBOARDS).forEach(n => {
+  const o = document.createElement('option'); o.value = n;
+  o.textContent = n + ' toetsen (' + noteName(KEYBOARDS[n][0]) + ' - ' + noteName(KEYBOARDS[n][1]) + ')';
+  selK.appendChild(o);
+});
+applyKeyboard(); selK.value = cfg.keys;
+selK.onchange = () => { cfg.keys = parseInt(selK.value, 10); saveCfg(); applyKeyboard(); render(); };
 
 updateCalStat(); renderList(); render();
 </script>
