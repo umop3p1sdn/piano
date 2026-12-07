@@ -559,7 +559,7 @@ function loop(){
 
   if (cal.active){ cal.frame(r, f, onset); return; }
   if (P.mode === 'practice'){
-    $('heard').textContent = stable != null ? 'Hoort: ' + noteName(stable) : '';
+    $('heard').textContent = stable != null ? 'Hoort: ' + noteName(stable) + (f ? ' (' + f.toFixed(1) + ' Hz)' : '') : '';
     if (view.heard !== stable){ view.heard = stable; render(); }
     practiceFrame(stable, onset);
   }
@@ -738,7 +738,7 @@ const cal = {
     $('calRetry').style.display = s > 0 && s < 3 ? '' : 'none';
     $('calClose').textContent = s === 3 ? 'Klaar' : 'Annuleren';
     if (s === -1){   // uitleg; doorgaan met een tik op het scherm
-      const intro = () => 'Sla de juiste toets aan.\nMaak tijdens het aanslaan van de gewenste toets geen ander geluid.';
+      const intro = () => 'Sla straks tijdens de opdracht de juiste toets aan.\nMaak tijdens het aanslaan van de gewenste toets geen ander geluid.';
       $('calMsg').textContent = intro();
       $('calNext').style.display = '';
       return;
@@ -750,7 +750,7 @@ const cal = {
       ''][s];
   },
   frame(r, f, onset){
-    $('calHeard').textContent = f ? 'Hoort: ' + f.toFixed(1) + ' Hz' : (r > cfg.thr ? 'Hoort geluid, geen toon' : 'Stil');
+    $('calHeard').textContent = f ? 'Hoort: ' + noteName(Math.round(69 + 12 * Math.log2(f / 440))) + ' (' + f.toFixed(1) + ' Hz)' : (r > cfg.thr ? 'Hoort geluid, geen toon' : 'Stil');
     if (this.step === -1) return;
     if (this.step === 0){
       this.floor.push(r);
@@ -889,7 +889,7 @@ $('rTempo').oninput = e => setSpeed(parseInt(e.target.value, 10));
 $('tMin').onclick = () => setSpeed(cfg.speed - 5);
 $('tPlus').onclick = () => setSpeed(cfg.speed + 5);
 
-const APP_VERSION = 'v13';
+const APP_VERSION = 'v14';
 $('ver').textContent = APP_VERSION;
 $('logoSmall').src = $('logo').src;
 $('splashVer').textContent = 'Piano Coach ' + APP_VERSION;
