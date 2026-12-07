@@ -85,6 +85,15 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
 .panel{background:var(--panel);border-radius:14px;padding:16px;width:100%;max-width:560px;max-height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
 .panel h2{margin:0;font-size:18px}
 #kbC{height:40px}
+#kbCnum{position:relative;height:18px;font-size:11px;color:var(--muted)}
+#kbCnum span{position:absolute;top:2px;transform:translateX(-50%);white-space:nowrap}
+#kbCnum span.on{color:var(--red);font-weight:700}
+#kbCZ{height:110px}
+.lt{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:13px;font-weight:600;color:#666;pointer-events:none}
+.lt.c{color:#111;font-weight:800}
+.k.target .lt{display:none}
+.calTip{font-size:13px;color:var(--muted)}
+@media (orientation:landscape){ #kbCZ{height:80px} }
 #tList{display:flex;flex-direction:column;gap:6px}
 </style>
 </head>
@@ -156,6 +165,9 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
     <h2>Kalibreren</h2>
     <div id="calMsg"></div>
     <div id="kbC" class="kb kbs"></div>
+    <div id="kbCnum"></div>
+    <div id="kbCZ" class="kb"></div>
+    <div class="calTip" id="calTip">Een C is altijd de witte toets direct links van een groepje van twee zwarte toetsen.</div>
     <div id="calHeard" class="muted"></div>
     <div class="row" style="justify-content:flex-end">
       <button id="calRetry">Stap opnieuw</button>
@@ -382,7 +394,8 @@ function makeKb(el, labels){
         if (isBlack(m)){ d.className = 'k b'; d.style.left = (wi * W - bw / 2) + '%'; d.style.width = bw + '%'; }
         else {
           d.className = 'k w'; d.style.left = (wi * W) + '%'; d.style.width = W + '%';
-          if (labels && pc(m) === 0){ const s = document.createElement('span'); s.className = 'cl'; s.textContent = noteName(m); d.appendChild(s); }
+          if (labels === 'letters'){ const s = document.createElement('span'); s.className = 'lt' + (pc(m) === 0 ? ' c' : ''); s.textContent = NAMES[pc(m)]; d.appendChild(s); }
+          else if (labels && pc(m) === 0){ const s = document.createElement('span'); s.className = 'cl'; s.textContent = noteName(m); d.appendChild(s); }
           wi++;
         }
         el.appendChild(d); keys[m] = d;
@@ -415,6 +428,7 @@ function refreshLabel(kb, m){
 const kbZ = makeKb($('kbZ'), true);
 const kbO = makeKb($('kbO'), false);
 const kbC = makeKb($('kbC'), false);
+const kbCZ = makeKb($('kbCZ'), 'letters');
 const DET = { fMin: 55, fMax: 2300 };
 const mFreq = m => 440 * Math.pow(2, (m - 69) / 12);
 function applyKeyboard(){
@@ -683,6 +697,26 @@ async function keepAwake(){ try { if (navigator.wakeLock && !wakeLock) { wakeLoc
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && P.mode === 'practice') keepAwake(); });
 
 // ---------- kalibratie ----------
+// Hele toetsenbord met "1e C, 2e C..." eronder + ingezoomd stuk met letters, doel-C rood
+function calShow(tgt){
+  const nums = $('kbCnum'); nums.innerHTML = '';
+  const W = 100 / ALLW.length; let n = 0;
+  for (let m = LOW; m <= HIGH; m++){
+    if (pc(m) !== 0) continue; n++;
+    const sp = document.createElement('span');
+    sp.textContent = n + 'e C';
+    sp.style.left = ((whiteIdx(m) + 0.5) * W) + '%';
+    if (m === tgt) sp.className = 'on';
+    nums.appendChild(sp);
+  }
+  const vis = tgt != null;
+  ['kbCZ', 'calTip'].forEach(id => $(id).style.display = vis ? '' : 'none');
+  if (!vis) return;
+  const SPAN = Math.min(15, ALLW.length);
+  let a = Math.max(0, Math.min(ALLW.length - SPAN, whiteIdx(tgt) - 5));
+  kbCZ.set(ALLW[a], ALLW[a + SPAN - 1]);
+  setMark(kbCZ, 'target', tgt);
+}
 const C4F = 261.626;
 const calHigh = () => HIGH >= 84 ? 84 : 72;
 const cOrd = m => { let c = 0; for (let k = LOW; k <= m; k++) if (pc(k) === 0) c++; return c; };
@@ -693,13 +727,15 @@ const cal = {
   },
   go(s){
     this.step = s; this.t = performance.now(); this.floor = []; this.freqs = []; this.collecting = false;
-    setMark(kbC, 'target', s === 1 ? 60 : s === 2 ? calHigh() : null);
+    const tgt = s === 1 ? 60 : s === 2 ? calHigh() : null;
+    setMark(kbC, 'target', tgt);
+    calShow(tgt);
     $('calRetry').style.display = s > 0 && s < 3 ? '' : 'none';
     $('calClose').textContent = s === 3 ? 'Klaar' : 'Annuleren';
     $('calMsg').textContent = [
       'Stap 1/3: even stil zijn, de app meet het achtergrondgeluid...',
-      'Stap 2/3: druk de middelste C (C4), de ' + cOrd(60) + 'e C van links. Kort aanslaan en laten klinken.',
-      'Stap 3/3: druk de hoge C (' + noteName(calHigh()) + '), de ' + cOrd(calHigh()) + 'e C van links.',
+      'Stap 2/3: druk de rode toets: de ' + cOrd(60) + 'e C van links (de middelste C). Kort aanslaan en laten klinken.',
+      'Stap 3/3: druk de rode toets: de ' + cOrd(calHigh()) + 'e C van links (' + noteName(calHigh()) + ').',
       ''][s];
   },
   frame(r, f, onset){
@@ -841,7 +877,7 @@ $('rTempo').oninput = e => setSpeed(parseInt(e.target.value, 10));
 $('tMin').onclick = () => setSpeed(cfg.speed - 5);
 $('tPlus').onclick = () => setSpeed(cfg.speed + 5);
 
-const APP_VERSION = 'v8';
+const APP_VERSION = 'v9';
 $('ver').textContent = APP_VERSION;
 $('logoSmall').src = $('logo').src;
 $('splashVer').textContent = 'Piano Coach ' + APP_VERSION;
