@@ -22,8 +22,14 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
 .muted{color:var(--muted)}
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 
-/* home */
-#home{padding:10px 12px;gap:8px}
+/* home: logo + inhoud als één paar; staand onder elkaar, liggend naast elkaar */
+#home{padding:10px 12px;gap:12px;flex-direction:column}
+.hero{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none}
+.hero img{width:min(56vw,26vh);height:auto;display:block;filter:drop-shadow(0 6px 18px rgba(0,0,0,.5))}
+@media (orientation:landscape){
+  #home{flex-direction:row}
+  .hero img{width:auto;height:min(calc(100vh - 24px),33vw)}
+}
 .homeMain{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;gap:8px}
 .ver{font-size:13px;font-weight:500;color:var(--muted);margin-left:6px}
 /* beginscherm */
@@ -36,6 +42,7 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
 #list{flex:1;overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:6px}
 .song{display:flex;align-items:center;gap:8px;background:var(--panel);border-radius:9px;padding:10px 12px;cursor:pointer}
 .song .t{flex:1}
+.cat{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:8px 2px 0}
 .song .s{font-size:12px;color:var(--muted)}
 .song .del{padding:4px 9px;background:transparent;color:var(--muted)}
 #calStat{font-size:13px}
@@ -92,6 +99,7 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
 
 <!-- HOME -->
 <div id="home" class="screen">
+  <div class="hero"><img id="logoSmall" alt="Piano Coach"></div>
   <div class="homeMain">
   <div class="row">
     <h1>Piano Coach<span class="ver" id="ver"></span></h1>
@@ -106,8 +114,9 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
   <input id="search" type="search" placeholder="Zoek een liedje..." autocomplete="off">
   <div id="list"></div>
   <div class="row">
+    <button id="btnMutopia">Zoek op Mutopia</button>
     <button id="btnImport">MIDI importeren</button>
-    <span class="muted" style="font-size:12px">Eigen .mid bestand, de melodie wordt eruit gehaald</span>
+    <span class="muted" style="font-size:12px">Op Mutopia: tik op ".mid file", daarna MIDI importeren</span>
     <input id="file" type="file" accept=".mid,.midi,audio/midi,audio/x-midi" hidden>
   </div>
   </div>
@@ -289,19 +298,57 @@ function melodyFrom(list, div){
 /*PURE-END*/
 
 // ---------- liedjes (melodieën zonder auteursrecht) ----------
+const CATS = ['Oefenen', 'Kinderliedjes', 'Kerst', 'Volksliedjes', 'Klassiek', 'Eigen import'];
 const BUILTIN = [
- {t:'Toonladder C', tags:'oefening test scale', bpm:80, n:'C4 D4 E4 F4 G4 A4 B4 C5:2 B4 A4 G4 F4 E4 D4 C4:2'},
- {t:"Test: alle C's", tags:'oefening test octaaf', bpm:60, n:'C2:2 C3:2 C4:2 C5:2 C6:2 C7:2'},
- {t:'Vader Jacob', tags:'frere jacques kinderliedje canon', bpm:100, n:'C4 D4 E4 C4 C4 D4 E4 C4 E4 F4 G4:2 E4 F4 G4:2 G4:.5 A4:.5 G4:.5 F4:.5 E4 C4 G4:.5 A4:.5 G4:.5 F4:.5 E4 C4 C4 G3 C4:2 C4 G3 C4:2'},
- {t:'Altijd is Kortjakje ziek', tags:'twinkle twinkle little star kinderliedje', bpm:90, n:'C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2 G4 G4 F4 F4 E4 E4 D4:2 G4 G4 F4 F4 E4 E4 D4:2 C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2'},
- {t:'Alle eendjes zwemmen in het water', tags:'alle meine entchen kinderliedje', bpm:90, n:'C4:.5 D4:.5 E4:.5 F4:.5 G4 G4 A4:.5 A4:.5 A4:.5 A4:.5 G4:2 A4:.5 A4:.5 A4:.5 A4:.5 G4:2 F4:.5 F4:.5 F4:.5 F4:.5 E4 E4 D4:.5 D4:.5 D4:.5 D4:.5 C4:2'},
- {t:'Mary had a little lamb', tags:'kinderliedje engels', bpm:100, n:'E4 D4 C4 D4 E4 E4 E4:2 D4 D4 D4:2 E4 G4 G4:2 E4 D4 C4 D4 E4 E4 E4 E4 D4 D4 E4 D4 C4:4'},
- {t:'Happy Birthday', tags:'verjaardag', bpm:90, n:'G3:.75 G3:.25 A3 G3 C4 B3:2 G3:.75 G3:.25 A3 G3 D4 C4:2 G3:.75 G3:.25 G4 E4 C4 B3 A3:2 F4:.75 F4:.25 E4 C4 D4 C4:3'},
- {t:'Ode an die Freude', tags:'beethoven klassiek 9e symfonie europa', bpm:100, n:'E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4:1.5 D4:.5 D4:2 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4:1.5 C4:.5 C4:2 D4 D4 E4 C4 D4 E4:.5 F4:.5 E4 C4 D4 E4:.5 F4:.5 E4 D4 C4 D4 G3:2 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4:1.5 C4:.5 C4:2'},
- {t:'Jingle Bells', tags:'kerst christmas', bpm:110, n:'E4 E4 E4:2 E4 E4 E4:2 E4 G4 C4:1.5 D4:.5 E4:4 F4 F4 F4:1.5 F4:.5 F4 E4 E4 E4:.5 E4:.5 E4 D4 D4 E4 D4:2 G4:2 E4 E4 E4:2 E4 E4 E4:2 E4 G4 C4:1.5 D4:.5 E4:4 F4 F4 F4:1.5 F4:.5 F4 E4 E4 E4:.5 E4:.5 G4 G4 F4 D4 C4:4'},
- {t:'When the Saints Go Marching In', tags:'jazz gospel', bpm:120, n:'C4 E4 F4 G4:4 C4 E4 F4 G4:4 C4 E4 F4 G4:2 E4:2 C4:2 E4:2 D4:4 E4 E4 D4 C4:3 C4 E4 G4:2 G4 F4:3 E4 F4 G4:2 E4:2 C4:2 D4:2 C4:4'},
- {t:'Für Elise (begin)', tags:'beethoven klassiek fur elise', bpm:60, n:'E5:.25 D#5:.25 E5:.25 D#5:.25 E5:.25 B4:.25 D5:.25 C5:.25 A4:.75 C4:.25 E4:.25 A4:.25 B4:.75 E4:.25 G#4:.25 B4:.25 C5:.75 E4:.25 E5:.25 D#5:.25 E5:.25 D#5:.25 E5:.25 B4:.25 D5:.25 C5:.25 A4:.75 C4:.25 E4:.25 A4:.25 B4:.75 E4:.25 C5:.25 B4:.25 A4:1.5'}
-].map(s => ({ t: s.t, tags: s.tags, bpm: s.bpm, notes: parseSong(s.n), own: false }));
+ // Oefenen
+ {c:'Oefenen', t:'Vijf vingers (C tot G)', tags:'beginner oefening', bpm:80, n:'C4 D4 E4 F4 G4:2 F4 E4 D4 C4:2 E4 F4 G4:2 F4 E4 D4 C4:2'},
+ {c:'Oefenen', t:'Toonladder C', tags:'scale', bpm:80, n:'C4 D4 E4 F4 G4 A4 B4 C5:2 B4 A4 G4 F4 E4 D4 C4:2'},
+ {c:'Oefenen', t:'Toonladder G', tags:'scale fis', bpm:80, n:'G3 A3 B3 C4 D4 E4 F#4 G4:2 F#4 E4 D4 C4 B3 A3 G3:2'},
+ {c:'Oefenen', t:'Toonladder F', tags:'scale bes', bpm:80, n:'F3 G3 A3 Bb3 C4 D4 E4 F4:2 E4 D4 C4 Bb3 A3 G3 F3:2'},
+ {c:'Oefenen', t:'Akkoord C gebroken', tags:'arpeggio', bpm:80, n:'C4 E4 G4 C5:2 G4 E4 C4:2'},
+ {c:'Oefenen', t:"Test: alle C's", tags:'test octaaf kalibratie', bpm:60, n:'C2:2 C3:2 C4:2 C5:2 C6:2 C7:2'},
+ // Kinderliedjes
+ {c:'Kinderliedjes', t:'Vader Jacob', tags:'frere jacques canon', bpm:100, n:'C4 D4 E4 C4 C4 D4 E4 C4 E4 F4 G4:2 E4 F4 G4:2 G4:.5 A4:.5 G4:.5 F4:.5 E4 C4 G4:.5 A4:.5 G4:.5 F4:.5 E4 C4 C4 G3 C4:2 C4 G3 C4:2'},
+ {c:'Kinderliedjes', t:'Altijd is Kortjakje ziek', tags:'twinkle twinkle little star', bpm:90, n:'C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2 G4 G4 F4 F4 E4 E4 D4:2 G4 G4 F4 F4 E4 E4 D4:2 C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2'},
+ {c:'Kinderliedjes', t:'Alle eendjes zwemmen in het water', tags:'alle meine entchen', bpm:90, n:'C4:.5 D4:.5 E4:.5 F4:.5 G4 G4 A4:.5 A4:.5 A4:.5 A4:.5 G4:2 A4:.5 A4:.5 A4:.5 A4:.5 G4:2 F4:.5 F4:.5 F4:.5 F4:.5 E4 E4 D4:.5 D4:.5 D4:.5 D4:.5 C4:2'},
+ {c:'Kinderliedjes', t:'In de maneschijn', tags:'au clair de la lune', bpm:100, n:'C4 C4 C4 D4 E4:2 D4:2 C4 E4 D4 D4 C4:4 C4 C4 C4 D4 E4:2 D4:2 C4 E4 D4 D4 C4:4 D4 D4 D4 D4 A3:2 A3:2 D4 C4 B3 A3 G3:4 C4 C4 C4 D4 E4:2 D4:2 C4 E4 D4 D4 C4:4'},
+ {c:'Kinderliedjes', t:'Hänschen klein', tags:'lightly row hanschen', bpm:100, n:'G4 E4 E4:2 F4 D4 D4:2 C4 D4 E4 F4 G4 G4 G4:2 G4 E4 E4:2 F4 D4 D4:2 C4 E4 G4 G4 C4:4 D4 D4 D4 D4 D4 E4 F4:2 E4 E4 E4 E4 E4 F4 G4:2 G4 E4 E4:2 F4 D4 D4:2 C4 E4 G4 G4 C4:4'},
+ {c:'Kinderliedjes', t:'Mary had a little lamb', tags:'engels', bpm:100, n:'E4 D4 C4 D4 E4 E4 E4:2 D4 D4 D4:2 E4 G4 G4:2 E4 D4 C4 D4 E4 E4 E4 E4 D4 D4 E4 D4 C4:4'},
+ {c:'Kinderliedjes', t:'Row, row, row your boat', tags:'engels canon', bpm:90, n:'C4 C4 C4:.75 D4:.25 E4 E4:.75 D4:.25 E4:.75 F4:.25 G4:2 C5:.33 C5:.33 C5:.34 G4:.33 G4:.33 G4:.34 E4:.33 E4:.33 E4:.34 C4:.33 C4:.33 C4:.34 G4:.75 F4:.25 E4:.75 D4:.25 C4:2'},
+ {c:'Kinderliedjes', t:'London Bridge', tags:'engels', bpm:100, n:'G4:1.5 A4:.5 G4 F4 E4 F4 G4:2 D4 E4 F4:2 E4 F4 G4:2 G4:1.5 A4:.5 G4 F4 E4 F4 G4:2 D4:2 G4:2 E4 C4:3'},
+ {c:'Kinderliedjes', t:'Old MacDonald', tags:'boerderij engels', bpm:110, n:'C4 C4 C4 G3 A3 A3 G3:2 E4 E4 D4 D4 C4:3 G3 C4 C4 C4 G3 A3 A3 G3:2 E4 E4 D4 D4 C4:3 G3:.5 G3:.5 C4 C4 C4:2 G3:.5 G3:.5 C4 C4 C4:2 C4:.5 C4:.5 C4 C4:.5 C4:.5 C4 C4:.5 C4:.5 C4:.5 C4:.5 C4 C4 C4 C4 C4 G3 A3 A3 G3:2 E4 E4 D4 D4 C4:4'},
+ {c:'Kinderliedjes', t:'Itsy bitsy spider', tags:'spin engels', bpm:100, n:'G3 C4 C4 C4 D4 E4:2 E4 E4 D4 C4 D4 E4 C4:3 E4:2 E4 F4 G4:3 G4 F4 E4 F4 G4 E4:3 C4:2 C4 D4 E4:3 E4 D4 C4 D4 E4 C4:3 G3 G3 C4 C4 C4 D4 E4 E4 E4 D4 C4 D4 E4 C4:3'},
+ {c:'Kinderliedjes', t:'Happy Birthday', tags:'verjaardag feest', bpm:90, n:'G3:.75 G3:.25 A3 G3 C4 B3:2 G3:.75 G3:.25 A3 G3 D4 C4:2 G3:.75 G3:.25 G4 E4 C4 B3 A3:2 F4:.75 F4:.25 E4 C4 D4 C4:3'},
+ // Kerst
+ {c:'Kerst', t:'Jingle Bells', tags:'christmas', bpm:110, n:'E4 E4 E4:2 E4 E4 E4:2 E4 G4 C4:1.5 D4:.5 E4:4 F4 F4 F4:1.5 F4:.5 F4 E4 E4 E4:.5 E4:.5 E4 D4 D4 E4 D4:2 G4:2 E4 E4 E4:2 E4 E4 E4:2 E4 G4 C4:1.5 D4:.5 E4:4 F4 F4 F4:1.5 F4:.5 F4 E4 E4 E4:.5 E4:.5 G4 G4 F4 D4 C4:4'},
+ {c:'Kerst', t:'Stille Nacht', tags:'silent night gruber christmas', bpm:66, n:'G4:.75 A4:.25 G4:.5 E4:1.5 G4:.75 A4:.25 G4:.5 E4:1.5 D5:1 D5:.5 B4:1.5 C5:1 C5:.5 G4:1.5 A4:1 A4:.5 C5:.75 B4:.25 A4:.5 G4:.75 A4:.25 G4:.5 E4:1.5 A4:1 A4:.5 C5:.75 B4:.25 A4:.5 G4:.75 A4:.25 G4:.5 E4:1.5 D5:1 D5:.5 F5:.75 D5:.25 B4:.5 C5:1.5 E5:1.5 C5:.5 G4:.5 E4:.5 G4:.75 F4:.25 D4:.5 C4:1.5'},
+ {c:'Kerst', t:'O dennenboom', tags:'o tannenbaum christmas', bpm:90, n:'G3 C4:.75 C4:.25 C4:1.5 D4:.5 E4:.75 E4:.25 E4:1.5 E4:.5 D4:.5 E4:.5 F4 B3 D4 C4 G4:.5 G4:.5 E4:.5 A4:1.5 G4:.5 G4:.5 F4:.5 F4:1.5 F4:.5 F4:.5 D4:.5 G4:1.5 F4:.5 F4:.5 E4:.5 E4:1.5 G3:.5 C4:.75 C4:.25 C4:1.5 D4:.5 E4:.75 E4:.25 E4:1.5 E4:.5 D4:.5 E4:.5 F4 B3 D4 C4:2'},
+ {c:'Kerst', t:'We wish you a merry christmas', tags:'christmas', bpm:110, n:'G3 C4 C4:.5 D4:.5 C4:.5 B3:.5 A3 A3 A3 D4 D4:.5 E4:.5 D4:.5 C4:.5 B3 G3 G3 E4 E4:.5 F4:.5 E4:.5 D4:.5 C4 A3 G3:.5 G3:.5 A3 D4 B3 C4:3'},
+ {c:'Kerst', t:'Deck the halls', tags:'christmas fa la la', bpm:110, n:'G4:1.5 F4:.5 E4 D4 C4 D4 E4 C4 D4:.5 E4:.5 F4:.5 D4:.5 E4:1.5 D4:.5 C4 B3 C4:2 G4:1.5 F4:.5 E4 D4 C4 D4 E4 C4 D4:.5 E4:.5 F4:.5 D4:.5 E4:1.5 D4:.5 C4 B3 C4:2 D4:1.5 E4:.5 F4 D4 E4:1.5 F4:.5 G4 D4 E4:.5 F#4:.5 G4 A4:.5 B4:.5 C5 B4 A4 G4:2 G4:1.5 F4:.5 E4 D4 C4 D4 E4 C4 A4:.5 A4:.5 A4:.5 A4:.5 G4:1.5 F4:.5 E4 D4 C4:2'},
+ {c:'Kerst', t:'Good King Wenceslas', tags:'christmas', bpm:100, n:'C4 C4 C4 D4 C4 C4 G3:2 A3 G3 A3 B3 C4:2 C4:2 C4 C4 C4 D4 C4 C4 G3:2 A3 G3 A3 B3 C4:2 C4:2 G4 F4 E4 D4 E4 D4 C4:2 A3 G3 A3 B3 C4:2 C4:2 G3 G3 A3 B3 C4 C4 D4:2 G4 F4 E4 D4 C4:2 F4:2 C4:4'},
+ {c:'Kerst', t:'Joy to the world', tags:'handel christmas', bpm:100, n:'C5:2 B4:1.5 A4:.5 G4:3 F4 E4:2 D4:2 C4:3 G4 A4:3 A4 B4:3 B4 C5:3 C5 C5 B4 A4 G4 G4:1.5 F4:.5 E4 C5 C5 B4 A4 G4 G4:1.5 F4:.5 E4 E4 E4 E4 E4 E4:.5 F4:.5 G4:3 F4:.5 E4:.5 D4 D4 D4 D4:.5 E4:.5 F4:3 E4:.5 D4:.5 C4 C5:2 A4 G4:1.5 F4:.5 E4 F4 E4:2 D4:2 C4:4'},
+ // Volksliedjes
+ {c:'Volksliedjes', t:'When the Saints Go Marching In', tags:'jazz gospel', bpm:120, n:'C4 E4 F4 G4:4 C4 E4 F4 G4:4 C4 E4 F4 G4:2 E4:2 C4:2 E4:2 D4:4 E4 E4 D4 C4:3 C4 E4 G4:2 G4 F4:3 E4 F4 G4:2 E4:2 C4:2 D4:2 C4:4'},
+ {c:'Volksliedjes', t:'Oh! Susanna', tags:'foster amerikaans', bpm:110, n:'C4:.5 D4:.5 E4 G4 G4:1.5 A4:.5 G4 E4 C4:1.5 D4:.5 E4 E4 D4 C4 D4:3 C4:.5 D4:.5 E4 G4 G4:1.5 A4:.5 G4 E4 C4:1.5 D4:.5 E4 E4 D4 D4 C4:3 F4:2 A4:2 A4 A4 G4 G4 E4 C4 D4:3 C4:.5 D4:.5 E4 G4 G4:1.5 A4:.5 G4 E4 C4:1.5 D4:.5 E4 E4 D4 D4 C4:4'},
+ {c:'Volksliedjes', t:'Amazing Grace', tags:'gospel', bpm:80, n:'G3 C4:2 E4:.5 C4:.5 E4:2 D4 C4:2 A3 G3:2 G3 C4:2 E4:.5 C4:.5 E4:2 D4 G4:5 E4 G4:1.5 E4:.5 G4:.5 E4:.5 C4:2 G3 A3:1.5 C4:.5 C4:.5 A3:.5 G3:2 G3 C4:2 E4:.5 C4:.5 E4:2 D4 C4:5'},
+ {c:'Volksliedjes', t:'Auld Lang Syne', tags:'oud en nieuw schots', bpm:90, n:'G3 C4:1.5 C4:.5 C4 E4 D4:1.5 C4:.5 D4 E4 C4:1.5 C4:.5 E4 G4 A4:3 A4 G4:1.5 E4:.5 E4 C4 D4:1.5 C4:.5 D4 E4 C4:1.5 A3:.5 A3 G3 C4:3'},
+ {c:'Volksliedjes', t:'Greensleeves', tags:'engels', bpm:90, n:'A3:.5 C4:1 D4:.5 E4:.75 F4:.25 E4:.5 D4:1 B3:.5 G3:.75 A3:.25 B3:.5 C4:1 A3:.5 A3:.75 G#3:.25 A3:.5 B3:1 G#3:.5 E3:1 A3:.5 C4:1 D4:.5 E4:.75 F4:.25 E4:.5 D4:1 B3:.5 G3:.75 A3:.25 B3:.5 C4:.75 B3:.25 A3:.5 G#3:.75 F#3:.25 G#3:.5 A3:1.5 G4:1.5 G4:.75 F#4:.25 E4:.5 D4:1 B3:.5 G3:.75 A3:.25 B3:.5 C4:1 A3:.5 A3:.75 G#3:.25 A3:.5 B3:1 G#3:.5 E3:1.5 G4:1.5 G4:.75 F#4:.25 E4:.5 D4:1 B3:.5 G3:.75 A3:.25 B3:.5 C4:.75 B3:.25 A3:.5 G#3:.75 F#3:.25 G#3:.5 A3:1.5'},
+ {c:'Volksliedjes', t:'Yankee Doodle', tags:'amerikaans', bpm:120, n:'C4 C4 D4 E4 C4 E4 D4 G3 C4 C4 D4 E4 C4:2 B3:2 C4 C4 D4 E4 F4 E4 D4 C4 B3 G3 A3 B3 C4:2 C4:2 A3:1.5 B3:.5 A3 G3 A3 B3 C4:2 G3:1.5 A3:.5 G3 F3 E3:2 G3:2 A3:1.5 B3:.5 A3 G3 A3 B3 C4 A3 G3 C4 B3 D4 C4:2 C4:2'},
+ {c:'Volksliedjes', t:'Oh my darling Clementine', tags:'amerikaans', bpm:100, n:'C4:.75 C4:.25 C4 G3 E4:.75 E4:.25 E4 C4 C4:.75 E4:.25 G4:1.5 G4:.5 F4 E4 D4:3 D4:.75 E4:.25 F4 F4 E4:.75 D4:.25 E4 C4 C4:.75 E4:.25 D4:1.5 G3:.5 B3 D4 C4:3'},
+ {c:'Volksliedjes', t:'O du lieber Augustin', tags:'oostenrijks wals', bpm:110, n:'G4:1.5 A4:.5 G4 F4 E4 C4 C4 D4 G3 G3 E4 C4 C4 G4:1.5 A4:.5 G4 F4 E4 C4 C4 D4 G3 G3 C4:3'},
+ // Klassiek
+ {c:'Klassiek', t:'Ode an die Freude', tags:'beethoven 9e symfonie europa', bpm:100, n:'E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4:1.5 D4:.5 D4:2 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4:1.5 C4:.5 C4:2 D4 D4 E4 C4 D4 E4:.5 F4:.5 E4 C4 D4 E4:.5 F4:.5 E4 D4 C4 D4 G3:2 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4:1.5 C4:.5 C4:2'},
+ {c:'Klassiek', t:'Für Elise (begin)', tags:'beethoven fur elise', bpm:60, n:'E5:.25 D#5:.25 E5:.25 D#5:.25 E5:.25 B4:.25 D5:.25 C5:.25 A4:.75 C4:.25 E4:.25 A4:.25 B4:.75 E4:.25 G#4:.25 B4:.25 C5:.75 E4:.25 E5:.25 D#5:.25 E5:.25 D#5:.25 E5:.25 B4:.25 D5:.25 C5:.25 A4:.75 C4:.25 E4:.25 A4:.25 B4:.75 E4:.25 C5:.25 B4:.25 A4:1.5'},
+ {c:'Klassiek', t:'Wiegenlied', tags:'brahms slaapliedje lullaby', bpm:80, n:'E4:.5 E4:.5 G4:2 E4:.5 E4:.5 G4:2 E4:.5 G4:.5 C5 B4:1.5 A4:.5 A4 G4 D4:.5 E4:.5 F4 D4 D4:.5 E4:.5 F4:2 D4:.5 F4:.5 B4:.5 A4:.5 G4 B4 C5:3'},
+ {c:'Klassiek', t:'Eine kleine Nachtmusik (begin)', tags:'mozart', bpm:110, n:'C4:1.5 G3:.5 C4:1.5 G3:.5 C4:.5 G3:.5 C4:.5 E4:.5 G4:2 F4:1.5 D4:.5 F4:1.5 D4:.5 F4:.5 D4:.5 B3:.5 D4:.5 G3:2'},
+ {c:'Klassiek', t:'In de hal van de bergkoning', tags:'grieg peer gynt', bpm:100, n:'A3:.5 B3:.5 C4:.5 D4:.5 E4:.5 C4:.5 E4:1 D#4:.5 B3:.5 D#4:1 D4:.5 A#3:.5 D4:1 A3:.5 B3:.5 C4:.5 D4:.5 E4:.5 C4:.5 E4:.5 A4:.5 G4:.5 E4:.5 C4:.5 E4:.5 G4:2'},
+ {c:'Klassiek', t:'Morgenstemming', tags:'grieg peer gynt morning', bpm:70, n:'G4:.5 E4:.5 D4:.5 C4:.5 D4:.5 E4:.5 G4:.5 E4:.5 D4:.5 C4:.5 D4:.5 E4:.5 D4:.5 E4:.5 G4:.5 E4:.5 G4:.5 A4:.5 E4:.5 A4:.5 G4:.5 E4:.5 D4:.5 C4:1.5'},
+ {c:'Klassiek', t:'Menuet in G', tags:'petzold bach minuet', bpm:100, n:'D5 G4:.5 A4:.5 B4:.5 C5:.5 D5 G4 G4 E5 C5:.5 D5:.5 E5:.5 F#5:.5 G5 G4 G4 C5 D5:.5 C5:.5 B4:.5 A4:.5 B4 C5:.5 B4:.5 A4:.5 G4:.5 F#4 G4:.5 A4:.5 B4:.5 G4:.5 A4:3 D5 G4:.5 A4:.5 B4:.5 C5:.5 D5 G4 G4 E5 C5:.5 D5:.5 E5:.5 F#5:.5 G5 G4 G4 C5 D5:.5 C5:.5 B4:.5 A4:.5 B4 C5:.5 B4:.5 A4:.5 G4:.5 A4 B4:.5 A4:.5 G4:.5 F#4:.5 G4:3'},
+ {c:'Klassiek', t:'Canon (thema)', tags:'pachelbel canon in d', bpm:70, n:'E5:2 D5:2 C5:2 B4:2 A4:2 G4:2 A4:2 B4:2 C5:2 B4:2 A4:2 G4:2 F4:2 E4:2 F4:2 G4:2'},
+ {c:'Klassiek', t:'Largo uit de Nieuwe Wereld', tags:'dvorak going home', bpm:60, n:'E4:1.5 G4:.5 G4:2 E4:1.5 D4:.5 C4:2 D4 E4 G4 E4 D4:4 E4:1.5 G4:.5 G4:2 E4:1.5 D4:.5 C4:2 D4 E4 D4 C4 C4:4'},
+ {c:'Klassiek', t:'Vijfde symfonie (motief)', tags:'beethoven 5', bpm:100, n:'G4:.5 G4:.5 G4:.5 D#4:2 F4:.5 F4:.5 F4:.5 D4:2'},
+ {c:'Klassiek', t:'Rondo alla Turca (begin)', tags:'mozart turkse mars', bpm:90, n:'B4:.25 A4:.25 G#4:.25 A4:.25 C5:1 D5:.25 C5:.25 B4:.25 C5:.25 E5:1 F5:.25 E5:.25 D#5:.25 E5:.25 B5:.25 A5:.25 G#5:.25 A5:.25 B5:.25 A5:.25 G#5:.25 A5:.25 C6:2'}
+].map(s => ({ c: s.c, t: s.t, tags: s.tags, bpm: s.bpm, notes: parseSong(s.n), own: false }));
 
 // ---------- opslag ----------
 const LS = {
@@ -311,7 +358,7 @@ const LS = {
 const cfg = Object.assign({ keys:61, transpose:0, cents:0, thr:0.01, anyOct:true, pause:0.8, speed:100, calibrated:false }, LS.get('pc_cfg', {}));
 const saveCfg = () => LS.set('pc_cfg', cfg);
 let imports = LS.get('pc_imports', []);   // [{t,bpm,notes:[[m,d],...]}]
-const allSongs = () => BUILTIN.concat(imports.map((s, i) => ({ t: s.t, tags: 'eigen import', bpm: s.bpm, notes: s.notes.map(a => ({ m: a[0], d: a[1] })), own: true, idx: i })));
+const allSongs = () => BUILTIN.concat(imports.map((s, i) => ({ c: 'Eigen import', t: s.t, tags: 'eigen import', bpm: s.bpm, notes: s.notes.map(a => ({ m: a[0], d: a[1] })), own: true, idx: i })));
 
 const $ = id => document.getElementById(id);
 const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -687,23 +734,38 @@ function updateCalStat(){
 }
 
 // ---------- lijst + import ----------
+const MUTOPIA = q => q
+  ? 'https://www.mutopiaproject.org/cgibin/make-table.cgi?searchingfor=' + encodeURIComponent(q) + '&Composer=&Instrument=&Style=&timelength=1&timeunit=week&lilyversion='
+  : 'https://www.mutopiaproject.org/advsearch.html';
+function openMutopia(){ window.open(MUTOPIA($('search').value.trim()), '_blank', 'noopener'); }
 function renderList(){
   const q = norm($('search').value.trim());
   const L = $('list'); L.innerHTML = '';
-  allSongs().filter(s => !q || norm(s.t + ' ' + s.tags).includes(q)).forEach(s => {
-    const d = document.createElement('div'); d.className = 'song';
-    const t = document.createElement('div'); t.className = 't'; t.textContent = s.t;
-    const i = document.createElement('div'); i.className = 's'; i.textContent = s.notes.length + ' noten' + (s.own ? ' · eigen' : '');
-    d.append(t, i);
-    if (s.own){
-      const x = document.createElement('button'); x.className = 'del'; x.textContent = '✕';
-      x.onclick = e => { e.stopPropagation(); if (confirm('"' + s.t + '" verwijderen?')){ imports.splice(s.idx, 1); LS.set('pc_imports', imports); renderList(); } };
-      d.append(x);
-    }
-    d.onclick = () => openSong(s);
-    L.appendChild(d);
+  const songs = allSongs().filter(s => !q || norm(s.t + ' ' + s.tags + ' ' + s.c).includes(q));
+  CATS.forEach(cat => {
+    const group = songs.filter(s => s.c === cat);
+    if (!group.length) return;
+    const h = document.createElement('div'); h.className = 'cat'; h.textContent = cat; L.appendChild(h);
+    group.forEach(s => {
+      const d = document.createElement('div'); d.className = 'song';
+      const t = document.createElement('div'); t.className = 't'; t.textContent = s.t;
+      const i = document.createElement('div'); i.className = 's'; i.textContent = s.notes.length + ' noten';
+      d.append(t, i);
+      if (s.own){
+        const x = document.createElement('button'); x.className = 'del'; x.textContent = '✕';
+        x.onclick = e => { e.stopPropagation(); if (confirm('"' + s.t + '" verwijderen?')){ imports.splice(s.idx, 1); LS.set('pc_imports', imports); renderList(); } };
+        d.append(x);
+      }
+      d.onclick = () => openSong(s);
+      L.appendChild(d);
+    });
   });
-  if (!L.children.length){ const e = document.createElement('div'); e.className = 'muted'; e.textContent = 'Niets gevonden. Importeer eventueel een eigen MIDI-bestand.'; L.appendChild(e); }
+  if (!songs.length){
+    const e = document.createElement('div'); e.className = 'muted'; e.textContent = 'Niet in de lijst gevonden.';
+    const b = document.createElement('button'); b.className = 'primary'; b.textContent = 'Zoek "' + $('search').value.trim() + '" op Mutopia';
+    b.onclick = openMutopia;
+    L.append(e, b);
+  }
 }
 function addImport(title, bpm, notes){
   if (!notes.length){ alert('Geen noten gevonden in dit spoor.'); return; }
@@ -713,6 +775,7 @@ function addImport(title, bpm, notes){
   openSong(allSongs()[allSongs().length - 1]);
 }
 $('btnImport').onclick = () => $('file').click();
+$('btnMutopia').onclick = openMutopia;
 $('file').onchange = async e => {
   const file = e.target.files[0]; e.target.value = '';
   if (!file) return;
@@ -760,8 +823,9 @@ $('rTempo').oninput = e => setSpeed(parseInt(e.target.value, 10));
 $('tMin').onclick = () => setSpeed(cfg.speed - 5);
 $('tPlus').onclick = () => setSpeed(cfg.speed + 5);
 
-const APP_VERSION = 'v6';
+const APP_VERSION = 'v7';
 $('ver').textContent = APP_VERSION;
+$('logoSmall').src = $('logo').src;
 $('splashVer').textContent = 'Piano Coach ' + APP_VERSION;
 $('splash').onclick = () => { ensureAC(); show('home'); };
 const APP_URL = 'https://umop3p1sdn.github.io/piano/';
