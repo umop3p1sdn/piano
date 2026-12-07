@@ -85,6 +85,7 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
 .panel{background:var(--panel);border-radius:14px;padding:16px;width:100%;max-width:560px;max-height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
 .panel h2{margin:0;font-size:18px}
 #calMsg{white-space:pre-line}
+.calTip{font-size:13px;color:var(--muted)}
 .calNext{font-weight:700;color:var(--blue);text-align:center;padding:6px 0}
 #kbC{height:40px}
 #kbCnum{position:relative;height:18px;font-size:11px;color:var(--muted)}
@@ -168,6 +169,7 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
     <div id="kbC" class="kb kbs"></div>
     <div id="kbCnum"></div>
     <div id="kbCZ" class="kb"></div>
+    <div class="calTip" id="calTip">Een C is altijd de witte toets direct links van een groepje van twee zwarte toetsen.</div>
     <div id="calNext" class="calNext">Tik op het scherm om door te gaan</div>
     <div id="calHeard" class="muted"></div>
     <div class="row" style="justify-content:flex-end">
@@ -711,7 +713,7 @@ function calShow(tgt){
     nums.appendChild(sp);
   }
   const vis = tgt != null;
-  ['kbCZ'].forEach(id => $(id).style.display = vis ? '' : 'none');
+  ['kbCZ', 'calTip'].forEach(id => $(id).style.display = vis ? '' : 'none');
   if (!vis) return;
   const SPAN = Math.min(15, ALLW.length);
   let a = Math.max(0, Math.min(ALLW.length - SPAN, whiteIdx(tgt) - 5));
@@ -748,7 +750,7 @@ const cal = {
       ''][s];
   },
   frame(r, f, onset){
-    $('calHeard').textContent = f ? 'Hoort: ' + noteName(Math.round(69 + 12 * Math.log2(f / 440))) : (r > cfg.thr ? 'Hoort geluid' : 'Stil');
+    $('calHeard').textContent = f ? 'Hoort: ' + f.toFixed(1) + ' Hz' : (r > cfg.thr ? 'Hoort geluid, geen toon' : 'Stil');
     if (this.step === -1) return;
     if (this.step === 0){
       this.floor.push(r);
@@ -887,7 +889,7 @@ $('rTempo').oninput = e => setSpeed(parseInt(e.target.value, 10));
 $('tMin').onclick = () => setSpeed(cfg.speed - 5);
 $('tPlus').onclick = () => setSpeed(cfg.speed + 5);
 
-const APP_VERSION = 'v12';
+const APP_VERSION = 'v13';
 $('ver').textContent = APP_VERSION;
 $('logoSmall').src = $('logo').src;
 $('splashVer').textContent = 'Piano Coach ' + APP_VERSION;
