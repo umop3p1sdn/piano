@@ -78,6 +78,8 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
 .k.target .cl,.k.ok .cl{display:none}
 .tl{position:absolute;bottom:24px;left:0;right:0;text-align:center;font-size:13px;font-weight:700;color:#fff;pointer-events:none}
 .kbs .k.w{border-radius:0 0 2px 2px}
+#kbZ .k{touch-action:none;cursor:pointer}
+#kbZ .k.press{filter:brightness(.8)}
 .kbs .k.heard::after{width:9px;height:9px;margin-left:-4.5px;bottom:4px}
 .win{position:absolute;top:-3px;bottom:-3px;border:2px solid var(--blue);border-radius:4px;z-index:3;pointer-events:none}
 
@@ -134,6 +136,7 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
     <span class="muted" style="font-size:12px">Op Mutopia: tik op ".mid file", daarna MIDI importeren</span>
     <input id="file" type="file" accept=".mid,.midi,audio/midi,audio/x-midi" hidden>
   </div>
+  <div class="muted" style="font-size:11px">Pianogeluid: Salamander Grand Piano door Alexander Holm, <a href="piano/LICENSE-Salamander.txt" style="color:inherit">CC-BY 3.0</a> (ingekort)</div>
   </div>
 </div>
 
@@ -406,7 +409,7 @@ function makeKb(el, labels){
           else if (labels && pc(m) === 0){ const s = document.createElement('span'); s.className = 'cl'; s.textContent = noteName(m); d.appendChild(s); }
           wi++;
         }
-        el.appendChild(d); keys[m] = d;
+        d.dataset.m = m; el.appendChild(d); keys[m] = d;
       }
       this.keys = keys; return true;
     }
@@ -505,7 +508,7 @@ function ensureAC(){
   const p = ac.state !== 'running' ? ac.resume().catch(() => {}) : Promise.resolve();
   return p.then(() => ac);
 }
-async function startMic(){
+async function startMic(quiet){
   if (an) return true;
   try {
     silentEl.pause();
@@ -518,7 +521,7 @@ async function startMic(){
     if (!loopOn){ loopOn = true; requestAnimationFrame(loop); }
     return true;
   } catch (e){
-    alert('Microfoon niet beschikbaar: ' + e.message);
+    if (!quiet) alert('Microfoon niet beschikbaar: ' + e.message);
     return false;
   }
 }
@@ -528,7 +531,40 @@ function stopMic(){
   an = null;
 }
 let demoBus = null;
+// ---------- pianogeluid: Salamander Grand Piano (Alexander Holm, CC-BY 3.0), ingekort tot 5 s ----------
+const PIANO_FILES = ['A0','C1','Ds1','Fs1','A1','C2','Ds2','Fs2','A2','C3','Ds3','Fs3','A3','C4','Ds4','Fs4','A4','C5','Ds5','Fs5','A5','C6','Ds6','Fs6','A6','C7','Ds7','Fs7','A7','C8'];
+const PIANO = { buf: {}, keys: [], started: false };
+function loadPiano(){
+  if (PIANO.started || !ac) return;
+  PIANO.started = true;
+  PIANO_FILES.forEach(n => {
+    const m = parseNote(n.replace('s', '#'));
+    fetch('piano/' + n + '.mp3')
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(b => new Promise((res, rej) => ac.decodeAudioData(b, res, rej)))
+      .then(d => { PIANO.buf[m] = d; PIANO.keys = Object.keys(PIANO.buf).map(Number); })
+      .catch(() => {});
+  });
+}
+function pianoNote(m, dest, dur, vel){
+  if (!PIANO.keys.length) return null;
+  let k = PIANO.keys[0];
+  for (const x of PIANO.keys) if (Math.abs(x - m) < Math.abs(k - m)) k = x;
+  if (Math.abs(k - m) > 3) return null;            // nog niet geladen in de buurt
+  const t = ac.currentTime, src = ac.createBufferSource(), g = ac.createGain();
+  src.buffer = PIANO.buf[k];
+  src.playbackRate.value = Math.pow(2, (m - k) / 12);
+  g.gain.value = vel;
+  src.connect(g); g.connect(dest); src.start(t);
+  const h = { g, src, release(at){ const r = Math.max(at, ac.currentTime); g.gain.setTargetAtTime(0, r, 0.12); src.stop(r + 1); } };
+  if (dur != null) h.release(t + dur);
+  return h;
+}
 function tone(m, dur){
+  if (pianoNote(m, demoBus, dur, 2.2)) return;
+  synthTone(m, dur, demoBus);
+}
+function synthTone(m, dur, out){
   // Zaagtand (alle boventonen) door een meelopend filter: ook lage noten hoorbaar op een telefoonspeaker.
   // Volume per toonhoogte gelijkgetrokken (gemeten: E1..C7 binnen 76-152% van C4).
   const f = 440 * Math.pow(2, (m - 69) / 12), t = ac.currentTime;
@@ -547,7 +583,7 @@ function tone(m, dur){
     o.type = type; o.frequency.value = f * mul; og.gain.value = lv;
     o.connect(og); og.connect(g); o.start(t); o.stop(t + dur + 0.5);
   });
-  g.connect(hp); hp.connect(lp); lp.connect(demoBus);
+  g.connect(hp); hp.connect(lp); lp.connect(out);
 }
 
 // ---------- detectie ----------
@@ -663,12 +699,13 @@ function demoStep(){
 
 async function startPractice(){
   stopAll();
-  if (!(await startMic())) return;
+  const mic = await startMic(true);
   keepAwake();
   setMode('practice');
   P.i = 0; view.last = null; P.lastHit = null; P.armed = true; P.t0 = performance.now();
   det.hist = [];
   showTarget();
+  if (!mic) $('msg').textContent = 'Geen microfoon: tik op de rode toets.';
 }
 function showTarget(){
   const notes = P.song.notes;
@@ -702,6 +739,31 @@ function hit(heard){
     if (P.i >= P.song.notes.length) finish(); else showTarget();
   }, cfg.pause * 1000);
 }
+// ---------- op het scherm spelen ----------
+let tapBus = null;
+const held = {};
+function pressKey(m, el, id){
+  ensureAC(); loadPiano();
+  if (!tapBus){ const c = ac.createDynamicsCompressor(); tapBus = ac.createGain(); tapBus.connect(c); c.connect(ac.destination); }
+  const h = pianoNote(m, tapBus, null, 2.2);
+  if (h) held[id] = { h, el, t: ac.currentTime };
+  else synthTone(m, 0.5, tapBus);
+  el.classList.add('press');
+  if (!h) setTimeout(() => el.classList.remove('press'), 150);
+  if (P.mode === 'practice' && P.phase === 'wait' && same(m, P.song.notes[P.i].m)) hit(m);
+}
+function releaseKey(id){
+  const x = held[id]; if (!x) return;
+  delete held[id];
+  x.el.classList.remove('press');
+  x.h.release(x.t + 0.25);                          // korte tik klinkt nog even na
+}
+$('kbZ').addEventListener('pointerdown', e => {
+  const k = e.target.closest('.k'); if (!k) return;
+  e.preventDefault();
+  pressKey(+k.dataset.m, k, e.pointerId);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => $('kbZ').addEventListener(ev, e => releaseKey(e.pointerId)));
 function skip(){
   if (P.mode !== 'practice') return;
   clearTimeout(P.timer);
@@ -947,11 +1009,11 @@ $('rTempo').oninput = e => setSpeed(parseInt(e.target.value, 10));
 $('tMin').onclick = () => setSpeed(cfg.speed - 5);
 $('tPlus').onclick = () => setSpeed(cfg.speed + 5);
 
-const APP_VERSION = 'v19';
+const APP_VERSION = 'v20';
 $('ver').textContent = APP_VERSION;
 $('logoSmall').src = $('logo').src;
 $('splashVer').textContent = 'Piano Coach ' + APP_VERSION;
-$('splash').onclick = () => { ensureAC(); keepAwake(); show('home'); };
+$('splash').onclick = () => { ensureAC().then(loadPiano); keepAwake(); show('home'); };
 const APP_URL = 'https://umop3p1sdn.github.io/piano/';
 $('btnShare').onclick = async () => {
   const data = { title: 'Piano Coach', text: 'Leer liedjes spelen op je keyboard', url: APP_URL };
