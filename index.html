@@ -86,7 +86,8 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
 #free .bar .t{font-weight:600;flex:1;min-width:0;overflow:hidden;white-space:nowrap}
 @media (max-width:460px){ #free .bar .t{visibility:hidden} #freeRange{min-width:56px;font-size:12px} #free .bar{gap:6px} }
 #freeRange{font-size:13px;color:var(--muted);min-width:70px;text-align:center}
-#kbF{flex:1;min-height:120px;-webkit-user-select:none;user-select:none}
+#kbF{flex:1;min-height:120px;-webkit-user-select:none;user-select:none;touch-action:none}
+#kbZ{touch-action:none;-webkit-user-select:none;user-select:none}
 #kbFO{height:56px;flex:none;margin-top:6px;touch-action:none;cursor:grab}
 #kbFOnum{position:relative;height:16px;flex:none;font-size:11px;font-weight:700;color:#7aa7ff}
 #kbFOnum span{position:absolute;top:1px;transform:translateX(-50%);white-space:nowrap}
@@ -794,13 +795,33 @@ function releaseKey(id){
   x.el.classList.remove('press');
   x.h.release(x.t + 0.25);                          // korte tik klinkt nog even na
 }
+// aanslaan + glijden: met een vinger over de toetsen schuiven speelt elke toets die je raakt
+const downKey = {};
+function keyAt(id, x, y){
+  const el = document.elementFromPoint(x, y), k = el && el.closest('.k');
+  return k && $(id).contains(k) ? k : null;
+}
 ['kbZ', 'kbF'].forEach(id => {
   $(id).addEventListener('pointerdown', e => {
     const k = e.target.closest('.k'); if (!k) return;
     e.preventDefault();
+    downKey[e.pointerId] = k;
     pressKey(+k.dataset.m, k, e.pointerId);
   });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => $(id).addEventListener(ev, e => releaseKey(e.pointerId)));
+  $(id).addEventListener('pointermove', e => {
+    if (!downKey[e.pointerId]) return;
+    const k = keyAt(id, e.clientX, e.clientY);
+    if (!k || k === downKey[e.pointerId]) return;
+    releaseKey(e.pointerId);
+    downKey[e.pointerId].classList.remove('press');
+    downKey[e.pointerId] = k;
+    pressKey(+k.dataset.m, k, e.pointerId);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => $(id).addEventListener(ev, e => {
+    releaseKey(e.pointerId);
+    if (downKey[e.pointerId]) downKey[e.pointerId].classList.remove('press');
+    delete downKey[e.pointerId];
+  }));
 });
 
 // ---------- free piano: bereik instelbaar (1-4 octaven), schuiven met ◀ ▶ of het blauwe kader ----------
@@ -1100,7 +1121,7 @@ $('rTempo').oninput = e => setSpeed(parseInt(e.target.value, 10));
 $('tMin').onclick = () => setSpeed(cfg.speed - 5);
 $('tPlus').onclick = () => setSpeed(cfg.speed + 5);
 
-const APP_VERSION = 'v21';
+const APP_VERSION = 'v22';
 $('ver').textContent = APP_VERSION;
 $('logoSmall').src = $('logo').src;
 $('splashVer').textContent = 'Piano Coach ' + APP_VERSION;
