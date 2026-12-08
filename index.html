@@ -91,6 +91,8 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
 .calNext{font-weight:700;color:var(--blue);text-align:center;padding:6px 0}
 #kbC{height:40px}
 #kbCnum{position:relative;height:18px;font-size:11px;color:var(--muted)}
+#kbOnum{position:relative;height:16px;flex:none;font-size:11px;font-weight:700;color:#7aa7ff}
+#kbOnum span{position:absolute;top:1px;transform:translateX(-50%);white-space:nowrap}
 #kbCnum span{position:absolute;top:2px;transform:translateX(-50%);white-space:nowrap}
 #kbCnum span.on{color:var(--red);font-weight:700}
 #kbCZ{height:110px}
@@ -154,6 +156,7 @@ input[type=range]{accent-color:var(--blue);width:110px;vertical-align:middle}
   </div>
   <div id="kbZ" class="kb"></div>
   <div id="kbO" class="kb kbs"><div class="win" id="win"></div></div>
+  <div id="kbOnum"></div>
   <div class="ctrl">
     <div id="cTempo" class="grp">Demo tempo <button id="tMin" class="pm">−</button><input id="rTempo" type="range" min="40" max="160" step="5" value="100"><button id="tPlus" class="pm">+</button> <span id="vTempo"></span></div>
     <label id="cPause">Pauze <input id="rPause" type="range" min="0" max="3" step="0.1" value="0.8"> <span id="vPause"></span></label>
@@ -443,6 +446,14 @@ function applyKeyboard(){
   DET.fMin = Math.min(55, mFreq(LOW) * 0.9);
   DET.fMax = Math.max(2300, mFreq(HIGH) * 1.1);
   kbO.set(LOW, HIGH); kbC.set(LOW, HIGH);
+  // zelfde C-namen onder het onderste toetsenbord als bovenaan (C2, C3, C4 ...)
+  const on = $('kbOnum'); on.innerHTML = '';
+  for (let m = LOW; m <= HIGH; m++){
+    if (pc(m) !== 0) continue;
+    const sp = document.createElement('span'); sp.textContent = noteName(m);
+    sp.style.left = ((ALLW.indexOf(m) + 0.5) / ALLW.length * 100) + '%';
+    on.appendChild(sp);
+  }
   kbZ.lo = kbZ.hi = null; P.range = null;
 }
 const view = { target: null, last: null, heard: null };   // rood, groen, oranje stip
@@ -936,7 +947,7 @@ $('rTempo').oninput = e => setSpeed(parseInt(e.target.value, 10));
 $('tMin').onclick = () => setSpeed(cfg.speed - 5);
 $('tPlus').onclick = () => setSpeed(cfg.speed + 5);
 
-const APP_VERSION = 'v18';
+const APP_VERSION = 'v19';
 $('ver').textContent = APP_VERSION;
 $('logoSmall').src = $('logo').src;
 $('splashVer').textContent = 'Piano Coach ' + APP_VERSION;
